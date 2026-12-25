@@ -101,3 +101,12 @@ test('the picture size is read from the JPEG and PNG header', () => {
   assert.equal(ctx.imagePixels(png), 8000 * 6000);
   assert.equal(ctx.imagePixels([1, 2, 3]), 0);
 });
+
+test('a drive mounted one level up is found too', () => {
+  const root = tree();
+  const folder = path.join(root, 'usb/sdb/ScrSaver');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'a.jpg'), '');
+  run(root, 'usb_tick');
+  assert.deepEqual(list(root), { base: folder, videos: ['a.jpg'] });
+});

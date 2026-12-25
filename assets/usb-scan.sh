@@ -8,10 +8,11 @@
 #
 # The QML screensaver reads the files where they are. The web screensaver can only read files inside
 # its own app directory, so the folder is also bind-mounted read-only as usb/ there. Read-only so
-# that removing or updating the app can never delete anything on the stick.
+# that removing or updating the app can't delete anything on the stick. App jails get their own copy
+# of the mount (shared propagation), and on webOS 25 the read-only remount does not reach those.
 
 USB_FOLDER_DEFAULT="ScrSaver"
-USB_ROOTS="${USB_ROOTS:-/tmp/usb}"   # webOS mounts drives as /tmp/usb/sda/sda1
+USB_ROOTS="${USB_ROOTS:-/tmp/usb}"   # webOS mounts drives as /tmp/usb/sda/sda1 (or /tmp/usb/sda)
 USB_VA_DIR="${USB_VA_DIR:-/usr/palm/applications/com.webos.app.videoads}"
 USB_LEGACY_DIR="${USB_LEGACY_DIR:-/media/developer/apps/usr/palm/applications/org.aabytt.webos.custom-screensaver-aerial.player}"
 usb_current=
@@ -37,7 +38,7 @@ usb_find() {
     name="$(usb_folder_name)"
     case "$name" in ''|.|..|*/*) return 1 ;; esac
     name="$(usb_lower "$name")"
-    for d in "$USB_ROOTS"/*/*/*; do
+    for d in "$USB_ROOTS"/*/*/* "$USB_ROOTS"/*/*; do
         [ -d "$d" ] && [ "$(usb_lower "${d##*/}")" = "$name" ] && { echo "$d"; return 0; }
     done
     return 1
