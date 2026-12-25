@@ -75,6 +75,7 @@ SOLAR_EVERY=60 # checks (5 min) between runs of solar-update.sh, which fetches o
 STABLE=6       # checks (POLL seconds each) the brightness must stay the same to count as the user's
 
 . "$ASSETS_DIR/backlight-lib.sh"
+. "$ASSETS_DIR/usb-scan.sh"
 
 # luna-send gets /dev/null as stdin: run from a script it was reported to return nothing
 # otherwise (#55)
@@ -328,6 +329,7 @@ while mounted; do
     ran=1
     solar_tick
     update_tick
+    usb_tick
     reply="$($TIMEOUT luna-send -n 1 "$POWER" '{}' </dev/null 2>/dev/null || true)"
     state="$(echo "$reply" | sed -n 's/.*"state" *: *"\([^"]*\)".*/\1/p')"
     processing="$(echo "$reply" | sed -n 's/.*"processing" *: *"\([^"]*\)".*/\1/p')"
@@ -353,5 +355,6 @@ while mounted; do
 done
 # Unmounted (Aerial undone, or replaced): nothing else will switch them on, or put the brightness back
 [ $ran = 1 ] && quiet=0 && notify_on "screensaver unmounted"
+[ $ran = 1 ] && usb_unmount
 [ $frozen = 1 ] && { restore_backlight || true; }
 exit 0

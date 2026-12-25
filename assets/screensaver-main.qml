@@ -250,8 +250,11 @@ WebOSWindow {
         running : true
         repeat : true
         onTriggered : {
-            checkError()
-            checkStatus()
+            // a picture has no video state to watch
+            if (!showingImage) {
+                checkError()
+                checkStatus()
+            }
             updateOSD()
         }
     }
@@ -351,6 +354,69 @@ WebOSWindow {
                 }
             }
         }
+    }
+    // Pictures from a USB stick take the video's place for settings.imageSeconds
+    property bool showingImage : false
+    Image {
+        id : photo
+        anchors.fill : parent
+        fillMode : Image.PreserveAspectFit
+        asynchronous : true
+        sourceSize.width : 1920
+        sourceSize.height : 1080
+        opacity : 0
+        Behavior on opacity { NumberAnimation { duration : 3000 } }
+        onStatusChanged : {
+            if (status === Image.Ready && window.showingImage)
+                window.imageShown()
+            else if (status === Image.Error && window.showingImage)
+                imageTimer.restart()
+        }
+    }
+    Timer {
+        id : imageTimer
+        interval : 1000
+        onTriggered : playRandomVideo()
+    }
+    Timer {
+        id : imageFade
+        onTriggered : {
+            photo.opacity = 0
+            fadeOutOsd.running = true
+        }
+    }
+    function hideImage() {
+        showingImage = false
+        imageTimer.stop()
+        imageTimer.interval = 1000
+        imageFade.stop()
+        photo.opacity = 0
+    }
+    function showImage(url) {
+        showingImage = true
+        // releases the video decoder
+        videoOutput.stop()
+        videoOutput.source = ""
+        notificationsService.set('enable')
+        // the same picture again (the only one): its status doesn't change
+        if (String(photo.source) === url && photo.status === Image.Ready)
+            imageShown()
+        else
+            photo.source = url
+    }
+    function imageShown() {
+        var seconds = Math.max(5, Number(settings.imageSeconds) || 30)
+        playList.assets[randomIndex].viewed = true
+        photo.opacity = 1
+        updateOsdAlpha()
+        fadeOutOsd.running = false
+        fadeInOsd.restart()
+        osdWantedVisible = true
+        protOnPlaying()
+        imageFade.interval = (seconds - 3) * 1000
+        imageFade.restart()
+        imageTimer.interval = seconds * 1000
+        imageTimer.restart()
     }
     Rectangle {
         id : osd
@@ -608,8 +674,41 @@ WebOSWindow {
         protStart()
         loadRuntimeTranslations()
         queueUpdateNotice()
-        loadJSONData(basePath + 'videos.json', 'playList')
-        loadJSONData(basePath + 'locales/' + settings.localeLang + '.json', 'poi', playRandomVideo)
+        loadJSONData(basePath + 'videos.json', 'playList', function () {
+            loadJSONData(basePath + 'locales/' + settings.localeLang + '.json', 'poi', loadUsbVideos)
+        })
+    }
+    // Videos from the folder on a USB stick (usb.json, written by usb-scan.sh). While there are
+    // any, only they are played; then, or without any, playback starts. Same as web-screensaver.html
+    function loadUsbVideos() {
+        var xhr = new XMLHttpRequest()
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE)
+                return
+            try {
+                useUsbVideos(JSON.parse(xhr.responseText))
+            } catch (e) {
+                console.error("Could not read usb.json:", e)
+            }
+            playRandomVideo()
+        }
+        xhr.open("GET", basePath + "usb.json")
+        xhr.send()
+    }
+    function useUsbVideos(usb) {
+        if (!usb || !usb.videos || !usb.videos.length)
+            return
+        var strings = poi.strings, assets = []
+        strings["usb-none"] = ""
+        usb.videos.forEach(function (file) {
+            var id = "usb:" + file, asset = {id: id, localizedNameKey: id, pointsOfInterest: {"0": "usb-none"}}
+            strings[id] = file.replace(/\.[^.]+$/, "")
+            asset.image = /\.(jpe?g|png)$/i.test(file)
+            asset[settings.sourceType] = "file://" + usb.base.split("/").map(encodeURIComponent).join("/") +
+                                         "/" + encodeURIComponent(file)
+            assets.push(asset)
+        })
+        playList = {assets: assets}
     }
     function allowedIndices() {
         // playlist = all videos except those disabled in settings (empty selection = all);
@@ -675,7 +774,10 @@ WebOSWindow {
         if (allowed.length === 0)
             return
         randomIndex = allowed[Math.floor(Math.random() * allowed.length)]
-        if (!playList.assets[randomIndex].viewed) {
+        hideImage()
+        if (!playList.assets[randomIndex].viewed && playList.assets[randomIndex].image) {
+            showImage(playList.assets[randomIndex][settings.sourceType])
+        } else if (!playList.assets[randomIndex].viewed) {
             if (playList.assets[randomIndex][settings.sourceType]) {
                 sourceAlt = ""
                 videoOutput.source = playList.assets[randomIndex][settings.sourceType]

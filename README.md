@@ -52,6 +52,23 @@
 
 > **Note:** Some features are model-dependent and may not be available on every TV.
 
+## Videos and pictures from a USB stick
+
+Create a folder named `ScrSaver` in the top level of a USB stick (upper or lower case doesn't matter), put your videos and pictures into it
+and plug the stick into the TV. While that folder holds any, the screensaver plays only those, in
+random order, with the file name as the title. Without the stick it plays the normal playlist.
+
+* File types: `.mp4`, `.m4v`, `.mov`, `.mkv`, `.webm`, `.ts`. The TV must be able to decode them.
+* Picture types: `.jpg`, `.jpeg`, `.png` (no HEIC). Each is shown whole for 30 seconds; change that
+  with `"imageSeconds"` in the same settings file as below (at least 5). Older TVs ignore the
+  rotation stored in photos.
+* Subfolders, hidden files and names containing `"` or `\` are skipped.
+* For another folder name, set `"usbFolder": "my-folder"` in
+  `/var/lib/webosbrew/custom-screensaver-aerial/settings.json` (the file exists once a setting was
+  saved in the app) and press Apply. `""` switches
+  USB playback off. There is no setting for it in the app.
+* Press Apply once after installing this version.
+
 ## Requirements
 
 * A rooted LG TV with the [Homebrew Channel](https://www.webosbrew.org/) installed

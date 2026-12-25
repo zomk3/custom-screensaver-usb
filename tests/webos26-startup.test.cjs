@@ -85,6 +85,7 @@ function videoContext(overrides = {}) {
     fixUrl: value => value,
     pickSource: asset => asset.url,
     setNotifications() {},
+    hideImage() {},
     ...overrides
   });
   return { ctx, listeners, video };

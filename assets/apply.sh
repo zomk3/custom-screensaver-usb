@@ -396,10 +396,12 @@ sed "s/\"$APP_ID\"/\"$VA_ID\"/" "$ASSETS_DIR/appinfo.json"
 fi
 }
 # Whether every file of this assets/ is in the videoads copy unchanged, except tn/ (left out),
-# appinfo.json (another id) and the mounted settings.json, watcher.json, solar.json and fonts/custom
+# appinfo.json (another id), the mounted settings.json, watcher.json, solar.json, usb.json and
+# fonts/custom, and usb/ (videos on a USB stick)
 va_files_current() {
 (cd "$ASSETS_DIR" && find . -path ./tn -prune -o -path ./appinfo.json -prune \
 -o -path ./settings.json -prune -o -path ./watcher.json -prune -o -path ./solar.json -prune \
+-o -path ./usb.json -prune -o -path ./usb -prune \
 -o -path ./fonts/custom -prune -o -type f -print) |
 while IFS= read -r f; do
 cmp -s "$ASSETS_DIR/$f" "$VA_DIR/$f" || exit 1
@@ -414,6 +416,7 @@ findmnt "$VA_DIR" >/dev/null || return 1
 if va_files_current && va_appinfo | cmp -s - "$VA_DIR/appinfo.json" &&
 [[ "$ASSETS_DIR/settings.json" -ef "$VA_DIR/settings.json" ]] &&
 [[ "$ASSETS_DIR/solar.json" -ef "$VA_DIR/solar.json" ]] &&
+[[ "$ASSETS_DIR/usb.json" -ef "$VA_DIR/usb.json" ]] &&
 findmnt "$VA_DIR/fonts/custom" >/dev/null &&
 [[ "$NOTIFY_HEARTBEAT" -ef "$VA_DIR/watcher.json" ]]; then
 return 0
@@ -432,7 +435,8 @@ va_mount_copy() {
 rm -rf "$VA_STAGE"
 mkdir -p "$VA_STAGE"
 for f in "$ASSETS_DIR"/*; do
-[[ "${f##*/}" = tn ]] || cp -a "$f" "$VA_STAGE"/
+# usb/ is a mounted USB folder: never copy its videos into RAM
+[[ "${f##*/}" = tn || "${f##*/}" = usb ]] || cp -a "$f" "$VA_STAGE"/
 done
 va_appinfo > "$VA_STAGE/appinfo.json"
 if ! grep -q "\"$VA_ID\"" "$VA_STAGE/appinfo.json"; then
@@ -448,6 +452,8 @@ mount --bind "$ASSETS_DIR/settings.json" "$VA_DIR/settings.json"
 # custom fonts (added while the copy is mounted)
 [[ -f "$ASSETS_DIR/solar.json" ]] && [[ -f "$VA_DIR/solar.json" ]] &&
 { mount --bind "$ASSETS_DIR/solar.json" "$VA_DIR/solar.json" || true; }
+# The list of videos on a USB stick, which the watcher rewrites in place
+[[ -f "$VA_DIR/usb.json" ]] && { mount --bind "$ASSETS_DIR/usb.json" "$VA_DIR/usb.json" || true; }
 mkdir -p "$VA_DIR/fonts/custom" 2>/dev/null || true
 mount --bind "$CUSTOM_FONTS" "$VA_DIR/fonts/custom" || true
 mount_heartbeat "$VA_DIR"
@@ -545,7 +551,8 @@ sh "$ASSETS_DIR/backlight-restore.sh" </dev/null >/dev/null 2>&1 || true
 fi
 # -l also takes the mounts inside along (settings.json, solar.json, watcher.json, fonts/custom).
 # The heartbeat is mounted into assets/ too, which on the QML screensaver is inside none of them.
-for m in "$MOUNT_TARGET" "$APP_DIR" "$VA_DIR" "$LEGACY_DIR" \
+for m in "$ASSETS_DIR/usb" "$APP_DIR/usb" "$VA_DIR/usb" "$LEGACY_DIR/usb" \
+"$MOUNT_TARGET" "$APP_DIR" "$VA_DIR" "$LEGACY_DIR" \
 "$ASSETS_DIR/watcher.json" "$APP_DIR/watcher.json" "$VA_DIR/watcher.json"; do
 if findmnt "$m" >/dev/null 2>&1; then
 umount -l "$m" || echo "[~] Could not unmount $m" >&2

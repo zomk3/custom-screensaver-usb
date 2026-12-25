@@ -21,6 +21,10 @@
   video { position: absolute; top: 0; left: 0; width: 100%; height: calc(100% - 1px); object-fit: cover;
           opacity: 0; transition: opacity 3s ease; }
   video.on { opacity: 1; }
+  /* pictures from a USB stick: shown whole, not cropped */
+  #photo { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain;
+           image-orientation: from-image; opacity: 0; }
+  #photo.on { opacity: 1; transition: opacity 3s ease; }
   video.fading { opacity: 0; transition-duration: 5s; }
   /* The OSD box (65 px margins). Its four lines are placed by layoutOSD() from settings.osd,
      with the same numbers as the preview in the app's Display panel */
@@ -58,6 +62,7 @@
 </head>
 <body>
 <video id="video" muted autoplay></video>
+<img id="photo" alt="">
 <div id="osd">
   <div id="name" class="ln"></div>
   <div id="poi" class="ln"></div>
@@ -425,6 +430,20 @@ function setNotifications(on, force, done) {
     });
 }
 
+// Videos from the folder on a USB stick (usb.json, written by usb-scan.sh, which also mounts the
+// folder as usb/ here). While there are any, only they are played. Same as screensaver-main.qml
+function useUsbVideos(usb) {
+    if (!usb || !usb.videos || !usb.videos.length) return;
+    poi.strings = poi.strings || {};
+    playList = { assets: usb.videos.map(function (file) {
+        var id = "usb:" + file, asset = { id: id, localizedNameKey: id, pointsOfInterest: {} };
+        poi.strings[id] = file.replace(/\.[^.]+$/, "");
+        asset[settings.sourceType] = "usb/" + encodeURIComponent(file);
+        asset.image = /\.(jpe?g|png)$/i.test(file);
+        return asset;
+    }) };
+}
+
 // Same fallbacks as screensaver-main.qml
 function pickSource(asset) {
     var key = pickSourceKey(asset);
@@ -573,6 +592,50 @@ function candidatesFor(night, again) {
     return candidates;
 }
 
+// Pictures from the USB stick take the video's place for settings.imageSeconds
+var showingImage = false;
+var imageTimers = [];
+function hideImage() {
+    var photo = document.getElementById("photo");
+    imageTimers.forEach(clearTimeout);
+    imageTimers = [];
+    showingImage = false;
+    photo.onload = photo.onerror = null;
+    photo.classList.remove("on");
+}
+function showImage(asset, url, attempt) {
+    var photo = document.getElementById("photo"), seconds = Math.max(5, Number(settings.imageSeconds) || 30);
+    showingImage = true;
+    sourceKey = "image";
+    // releases the video decoder
+    video.removeAttribute("src");
+    video.load();
+    setNotifications(true);
+    function shown() {
+        if (closing || clockMode || attempt !== playbackAttempt) return;
+        asset.viewed = true;
+        photo.classList.add("on");
+        osd.style.opacity = osdOpacityNow();
+        protOnPlaying();
+        imageTimers.push(setTimeout(function () {
+            photo.classList.remove("on");
+            osd.classList.add("fading");
+            osd.style.opacity = 0;
+        }, (seconds - 3) * 1000));
+        imageTimers.push(setTimeout(playRandomVideo, seconds * 1000));
+    }
+    // the same picture again (the only one): no second load event
+    if (photo.getAttribute("src") === url) {
+        imageTimers.push(setTimeout(shown, 100));
+        return;
+    }
+    photo.onload = shown;
+    photo.onerror = function () {
+        if (attempt === playbackAttempt) imageTimers.push(setTimeout(function () { playRandomVideo(true); }, 1000));
+    };
+    photo.src = url;
+}
+
 // afterError: true when the video before failed to play
 var playbackAttempt = 0;
 var playbackErrorHandled = false;
@@ -612,11 +675,16 @@ function playRandomVideo(afterError) {
     var attempt = ++playbackAttempt;
     playbackErrorHandled = false;
     stalledSeconds = 0;
+    hideImage();
     video.classList.remove("on", "fading");
     osd.classList.remove("fading");
     osd.style.opacity = 0;
     document.getElementById("name").textContent = poi.strings[assets[randomIndex].localizedNameKey] || "";
     document.getElementById("poi").textContent = "";
+    if (assets[randomIndex].image) {
+        showImage(assets[randomIndex], pickSource(assets[randomIndex]), attempt);
+        return;
+    }
     setNotifications(false);
     video.src = fixUrl(pickSource(assets[randomIndex]));
     var started;
@@ -647,7 +715,7 @@ video.addEventListener("ended", playRandomVideo);
 video.addEventListener("error", function () { handleVideoError(playbackAttempt); });
 
 function checkStatus() {
-    if (clockMode || randomIndex < 0) return;
+    if (clockMode || showingImage || randomIndex < 0) return;
     var asset = playList.assets[randomIndex];
     if (video.currentTime > 2) {
         asset.viewed = true;
@@ -770,6 +838,7 @@ function moveClock() {
 // Shows the moving clock, and switches to video once the other app has released its decoder (#64)
 function startClock() {
     if (clockMode) return;
+    hideImage();
     video.classList.remove("on", "fading");
     clockMode = true;
     document.body.classList.add("clock");
@@ -1026,16 +1095,18 @@ loadJSONData(basePath + "settings.json")
             loadJSONData(basePath + "i18n.json").catch(function (e) {
                 console.error("Could not load interface translations", e);
                 return {};
-            })
+            }),
+            loadJSONData(basePath + "usb.json").catch(function () { return null; })
         ]);
     })
     .then(function (r) {
         runtimeTranslations = r[6];
         setProtectionWarning(PROT.warningType, PROT.warningUntil);
         playList = r[0];
+        poi = r[1];
+        useUsbVideos(r[7]);
         buildDisabledSet();
         buildNightSet();
-        poi = r[1];
         if (osdInvisible()) osd.style.display = "none";
         applyOsdFont();
         layoutOSD();
