@@ -334,7 +334,7 @@ module.exports = kind({
 						]},
 						{kind: Item, style: ICON_ITEM, components: [
 							iconComponent('display'),
-							{kind: Marquee.Text, style: 'flex: 1 1 auto; min-width: 0;', content: 'Foto-Screensaver'}
+							{kind: Marquee.Text, style: 'flex: 1 1 auto; min-width: 0;', i18n: 'photoTitle'}
 						], ontap: 'openPhoto'},
 						// Apply / Unapply: the title, description and icon follow apply.sh's reported state.
 						{kind: Item, name: 'applyItem', components: [
@@ -491,6 +491,7 @@ module.exports = kind({
 	// (re)write every translated text; called when the language changes
 	refreshStrings: function () {
 		I18n.apply(this);
+		this.set('title', I18n.t('photoTitle'));
 		this.$.source.set('content', iconLabel('video', I18n.t('videoFormat')));
 		this.$.playLowerQuality.set('content', iconLabel('uturn', I18n.t('fallbackSdr')));
 		this.$.protectionTitle.set('content', tr('protection', 'Panel protection'));

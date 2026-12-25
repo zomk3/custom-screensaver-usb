@@ -14,15 +14,15 @@ var
   SimpleIntegerPicker = require('moonstone/SimpleIntegerPicker'),
   Button = require('moonstone/Button'),
   LunaService = require('enyo-webos/LunaService'),
-  SettingsStore = require('./SettingsStore.js');
+  SettingsStore = require('./SettingsStore.js'),
+  I18n = require('./I18n.js');
 
 var APPLY = SettingsStore.assetsDir + '/apply.sh';
 var LINK = '/var/lib/webosbrew/init.d/50-custom-screensaver-aerial';
-var ORDERS = [{content: 'Zufällig', value: 'random'}, {content: 'Nach Dateiname', value: 'name'}];
-var POSITIONS = [
-  {content: 'Oben links', value: 'tl'}, {content: 'Oben Mitte', value: 'tc'}, {content: 'Oben rechts', value: 'tr'},
-  {content: 'Unten links', value: 'bl'}, {content: 'Unten Mitte', value: 'bc'}, {content: 'Unten rechts', value: 'br'}
-];
+var ORDERS = [{key: 'photoRandom', value: 'random'}, {key: 'photoByName', value: 'name'}];
+var POSITIONS = ['tl', 'tc', 'tr', 'bl', 'bc', 'br'].map(function (v) {
+  return {key: 'osdPos' + v.charAt(0).toUpperCase() + v.charAt(1), value: v};
+});
 
 function get(object, key, fallback) {
   return (object && object[key] !== undefined) ? object[key] : fallback;
@@ -41,9 +41,9 @@ function folderName(text) {
   return (name && name !== '.' && name !== '..') ? name : 'ScrSaver';
 }
 
-function number(name, label, min, max, step) {
+function number(name, key, min, max, step) {
   return {kind: Item, components: [
-    {content: label},
+    {name: name + 'Label', i18n: key},
     {kind: SimpleIntegerPicker, name: name, min: min, max: max, step: step, unit: ''}
   ]};
 }
@@ -51,28 +51,28 @@ function number(name, label, min, max, step) {
 module.exports = kind({
   name: 'PhotoPanel',
   kind: Panel,
-  title: 'Foto-Screensaver',
+  title: '',
   headerType: 'small',
   settings: null,
 
   components: [
     {kind: Scroller, fit: true, components: [
       {style: 'margin-left: 7%; width: 78%;', components: [
-        {content: 'Ordnername auf dem USB-Stick', style: 'margin: 0 0 6px 12px;'},
+        {name: 'folderLabel', i18n: 'photoFolder', style: 'margin: 0 0 6px 12px;'},
         {kind: InputDecorator, style: 'margin: 0 0 16px 12px;', components: [
           {kind: Input, name: 'folder', placeholder: 'ScrSaver'}
         ]},
-        number('seconds', 'Sekunden pro Bild', 5, 600, 5),
-        {kind: ExpandablePicker, name: 'order', content: 'Reihenfolge', components: ORDERS},
-        {kind: ToggleItem, name: 'clock', content: 'Uhr und Datum anzeigen'},
-        {kind: ExpandablePicker, name: 'position', content: 'Position der Uhr', components: POSITIONS},
-        {kind: ToggleItem, name: 'dim', content: 'Dimming'},
-        number('dimAfter', 'Dimmen nach, Minuten', 1, 120, 1),
-        number('dimTo', 'Dimmen auf, % der Helligkeit', 0, 90, 5),
-        {kind: ToggleItem, name: 'kenBurns', content: 'Ken-Burns (langsamer Zoom bei Bildern)'},
+        number('seconds', 'photoSeconds', 5, 600, 5),
+        {kind: ExpandablePicker, name: 'order', i18n: 'photoOrder', components: ORDERS},
+        {kind: ToggleItem, name: 'clock', i18n: 'photoClock'},
+        {kind: ExpandablePicker, name: 'position', i18n: 'photoClockPos', components: POSITIONS},
+        {kind: ToggleItem, name: 'dim', i18n: 'protDimOn'},
+        number('dimAfter', 'protDimAfter', 1, 120, 1),
+        number('dimTo', 'protDimTo', 0, 90, 5),
+        {kind: ToggleItem, name: 'kenBurns', i18n: 'photoKenBurns'},
         {style: 'margin: 24px 0;', components: [
-          {kind: Button, content: 'Übernehmen', ontap: 'apply'},
-          {kind: Button, content: 'Jetzt testen', ontap: 'test'}
+          {kind: Button, name: 'applyButton', i18n: 'photoApply', style: 'max-width: none;', ontap: 'apply'},
+          {kind: Button, name: 'testButton', i18n: 'photoTest', style: 'max-width: none;', ontap: 'test'}
         ]},
         {kind: BodyText, name: 'result', allowHtml: false, content: ''}
       ]}
@@ -86,6 +86,10 @@ module.exports = kind({
     s = this.settings = this.settings || {};
     osd = s.osd || {};
     protection = s.protection || {};
+    this.set('title', I18n.t('photoTitle'));
+    I18n.apply(this);
+    this.label(this.$.order, ORDERS);
+    this.label(this.$.position, POSITIONS);
     this.$.folder.set('value', get(s, 'usbFolder', 'ScrSaver'));
     this.$.seconds.set('value', get(s, 'imageSeconds', 30));
     this.select(this.$.order, ORDERS, get(s, 'usbOrder', 'random'));
@@ -97,8 +101,19 @@ module.exports = kind({
     this.$.kenBurns.set('checked', !!s.kenBurns);
   },
 
+  items: function (picker) {
+    return picker.getCheckboxControls ? picker.getCheckboxControls() : picker.getClientControls();
+  },
+
+  label: function (picker, options) {
+    var controls = this.items(picker), i;
+    for (i = 0; i < options.length; i++) {
+      if (controls[i]) { controls[i].set('content', I18n.t(options[i].key)); }
+    }
+  },
+
   select: function (picker, options, value) {
-    var controls = picker.getCheckboxControls ? picker.getCheckboxControls() : picker.getClientControls(), i;
+    var controls = this.items(picker), i;
     for (i = 0; i < options.length; i++) {
       if (options[i].value === value && controls[i]) { picker.set('selected', controls[i]); }
     }
@@ -124,7 +139,7 @@ module.exports = kind({
     var self = this;
     this.collect();
     this.success = message;
-    this.$.result.set('content', 'Bitte warten …');
+    this.$.result.set('content', I18n.t('processing'));
     SettingsStore.save(this.settings, function (command) {
       self.$.exec.send({command: command + ' && ' + then});
     });
@@ -132,18 +147,22 @@ module.exports = kind({
 
   apply: function () {
     this.run('mkdir -p /var/lib/webosbrew/init.d && ln -sf ' + APPLY + ' ' + LINK + ' && ' + APPLY,
-      'Übernommen. Der Screensaver ist aktiv.');
+      I18n.t('photoApplied'));
   },
 
   test: function () {
-    this.run('if [ "$(' + APPLY + ' status)" != applied ]; then echo "Zuerst Übernehmen drücken." >&2; false; else ' +
+    this.run('if [ "$(' + APPLY + ' status)" != applied ]; then echo not-applied >&2; false; else ' +
       "luna-send -n 1 -f 'luna://com.webos.service.tvpower/power/turnOnScreenSaver' '{}' | grep -q '\"returnValue\": *true'; fi",
-      'Start angefordert.');
+      I18n.t('photoRequested'));
   },
 
   done: function (sender, evt) {
     var error = evt && String(evt.stderrString || evt.errorText || '').trim();
     if (this.destroyed) { return; }
-    this.$.result.set('content', (evt && evt.returnValue) ? this.success : 'Fehlgeschlagen. ' + (error || ''));
+    if (error && error.indexOf('not-applied') >= 0) {
+      this.$.result.set('content', I18n.t('photoApplyFirst'));
+      return;
+    }
+    this.$.result.set('content', (evt && evt.returnValue) ? this.success : I18n.t('failed') + ' ' + (error || ''));
   }
 });

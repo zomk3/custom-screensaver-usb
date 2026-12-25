@@ -66,7 +66,7 @@ random order, with the file name as the title. Without the stick it plays the no
   screensaver. Scale them to 3840 x 2160 or smaller first.
 * Subfolders, hidden files and names containing `"` or `\` are skipped.
 * The app ("Foto-Screensaver" in the launcher) opens on a page for folder name, seconds per
-  picture, order, clock, dimming and Ken Burns (German only). By hand: for another folder name, set `"usbFolder": "my-folder"` in
+  picture, order, clock, dimming and Ken Burns. By hand: for another folder name, set `"usbFolder": "my-folder"` in
   `/var/lib/webosbrew/custom-screensaver-aerial/settings.json` (the file exists once a setting was
   saved in the app) and press Apply. `""` switches
   USB playback off.
