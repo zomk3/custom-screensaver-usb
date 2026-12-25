@@ -9,7 +9,7 @@
 # screensaver doesn't work: an app change during its request cancels the request.
 # When the screensaver window is gone (a key), the player is closed and the app that was in front is
 # brought back (closing a card alone leaves the TV on its last input).
-PLAYER="org.aabytt.webos.custom-screensaver-aerial.player"
+PLAYER="org.zomk3.webos.photos-screensaver.player"
 SAVER="com.webos.app.screensaver"
 TVPOWER="luna://com.webos.service.tvpower/power"
 SAM="luna://com.webos.applicationManager"

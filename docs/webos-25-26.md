@@ -72,7 +72,7 @@ reread on these TVs; this closes every running app, including the settings app. 
   transparent page (`screensaver-overlay.html`) that sets the window type itself.
 - A `screenSaver` window leaves the app below mapped, which hides the video. So the video plays in a
   card app: the player page (`web-screensaver.html`) is mounted as a dev app of its own,
-  `org.aabytt.webos.custom-screensaver-aerial.player` (a directory under `/media/developer/apps`
+  `org.zomk3.webos.photos-screensaver.player` (a directory under `/media/developer/apps`
   that SAM lists after its restart), and `legacy-player.sh` (started by `apply.sh`) launches it under the
   overlay once tvpowerd has started the screensaver, then closes it and brings back the app that was in
   front when the overlay goes away.

@@ -107,7 +107,7 @@ WebOSWindow {
     property var protG : [{faded: false, age: 0, hid: 0}, {faded: false, age: 0, hid: 0}]
     onPoiIndexChanged : protPoiChanged()
     property bool protNoWatcher : false  // no recent watcher / no brightness from it: brightness is left alone
-    property string basePath : "file:///media/developer/apps/usr/palm/applications/org.aabytt.webos.custom-screensaver-aerial/assets/"
+    property string basePath : "file:///media/developer/apps/usr/palm/applications/org.zomk3.webos.photos-screensaver/assets/"
     property bool osdWantedVisible : false
     property var osdNoticeQueue : []
     property bool osdNoticeActive : false

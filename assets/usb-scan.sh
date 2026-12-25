@@ -14,7 +14,7 @@
 USB_FOLDER_DEFAULT="ScrSaver"
 USB_ROOTS="${USB_ROOTS:-/tmp/usb}"   # webOS mounts drives as /tmp/usb/sda/sda1 (or /tmp/usb/sda)
 USB_VA_DIR="${USB_VA_DIR:-/usr/palm/applications/com.webos.app.videoads}"
-USB_LEGACY_DIR="${USB_LEGACY_DIR:-/media/developer/apps/usr/palm/applications/org.aabytt.webos.custom-screensaver-aerial.player}"
+USB_LEGACY_DIR="${USB_LEGACY_DIR:-/media/developer/apps/usr/palm/applications/org.zomk3.webos.photos-screensaver.player}"
 usb_current=
 
 usb_mounted() {

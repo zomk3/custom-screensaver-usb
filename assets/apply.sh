@@ -68,7 +68,7 @@ NOTIFY_UNIT="aerial-notify"
 NOTIFY_PIDFILE="/tmp/aerial-notify.pid"
 NOTIFY_HEARTBEAT="/tmp/aerial-watcher.json"
 # webOS 3.x, see apply_legacy
-LEGACY_ID="org.aabytt.webos.custom-screensaver-aerial.player"
+LEGACY_ID="org.zomk3.webos.photos-screensaver.player"
 LEGACY_DIR="/media/developer/apps/usr/palm/applications/$LEGACY_ID"
 LEGACY_STAGE="/tmp/aerial-overlay"
 PLAYER_STAGE="/tmp/aerial-player"

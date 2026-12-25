@@ -3,7 +3,7 @@ var UpdateSettings = require('./update-settings.js');
 // Where the settings live.
 //  - appPath:     copy inside the app directory (read directly by the screensaver / apply.sh)
 //  - persistPath: copy outside of the app directory; survives reinstall and update of the app
-var basePath = '/media/developer/apps/usr/palm/applications/org.aabytt.webos.custom-screensaver-aerial';
+var basePath = '/media/developer/apps/usr/palm/applications/org.zomk3.webos.photos-screensaver';
 var persistDir = '/var/lib/webosbrew/custom-screensaver-aerial';
 
 var SettingsStore = {
