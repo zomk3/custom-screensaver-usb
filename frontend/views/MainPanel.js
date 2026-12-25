@@ -18,6 +18,7 @@ var
 	ProtectionPanel = require('./ProtectionPanel.js'),
 	LanguagePanel = require('./LanguagePanel.js'),
 	OtherSettingsPanel = require('./OtherSettingsPanel.js'),
+	PhotoPanel = require('./PhotoPanel.js'),
 	SettingsStore = require('./SettingsStore.js'),
 	UpdateIndex = require('./update-index.js'),
 	QrCode = require('./QrCode.js'),
@@ -304,7 +305,7 @@ var NotesIconButton = kind({
 module.exports = kind({
 	name: 'MainPanel',
 	kind: Panel,
-	title: 'webOS Aerial Screensaver',
+	title: 'Foto-Screensaver',
 	headerType: 'small',
 	events: {
 		onRequestPushPanel: ''
@@ -331,6 +332,10 @@ module.exports = kind({
 									{name: 'versionChev', allowHtml: true, style: 'flex: none; width: 22px; height: 22px; margin-left: 10px; line-height: 0; opacity: 0.7;', content: svgMarkup('chevron')}
 								]}
 						]},
+						{kind: Item, style: ICON_ITEM, components: [
+							iconComponent('display'),
+							{kind: Marquee.Text, style: 'flex: 1 1 auto; min-width: 0;', content: 'Foto-Screensaver'}
+						], ontap: 'openPhoto'},
 						// Apply / Unapply: the title, description and icon follow apply.sh's reported state.
 						{kind: Item, name: 'applyItem', components: [
 							titleRow('power', {kind: Marquee.Text, name: 'applyTitle'}, 'applyIcon'),
@@ -583,6 +588,8 @@ module.exports = kind({
 		var splash = this.$.splash;
 		if (this.splashDone) { return; }
 		this.splashDone = true;
+		// the app opens on the photo page (Back: all settings)
+		if (this.settingsApplied) { this.startJob('openPhoto', 'openPhoto', 350); }
 		this.stopJob('splashSafety');
 		if (!splash) { return; }
 		splash.applyStyle('transition', 'opacity 250ms ease-out');
@@ -1287,6 +1294,13 @@ module.exports = kind({
 			console.error(e);
 			this.setResult(I18n.t('openFail', {error: e.message}));
 		}
+	},
+	openPhoto: function () {
+		if (!settings.sourceType) {
+			this.setResult(I18n.t('noSettings'));
+			return;
+		}
+		this.doRequestPushPanel({panel: {kind: PhotoPanel, settings: settings}});
 	},
 	openLanguage: function () {
 		try {

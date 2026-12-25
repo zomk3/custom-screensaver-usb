@@ -2,7 +2,7 @@
     "id": "org.aabytt.webos.custom-screensaver-aerial",
     "version": "3.1.2",
     "vendor": "aabytt",
-    "title": "WebOS Aerial Screensaver",
+    "title": "Foto-Screensaver",
     "icon": "assets/icon130.png",
     "largeIcon": "assets/icon130.png",
     "main": "index.html",

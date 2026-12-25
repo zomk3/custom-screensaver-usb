@@ -76,6 +76,10 @@ test('the web screensaver plays the USB videos instead of the online ones', () =
   assert.equal(ctx.playList.assets[0].image, false);
   ctx.useUsbVideos({ base: '/x', videos: ['a.JPEG'] });
   assert.equal(ctx.playList.assets[0].image, true);
+  assert.equal(ctx.playList.sequential, false);
+  ctx.settings.usbOrder = 'name';
+  ctx.useUsbVideos({ base: '/x', videos: ['a.jpg'] });
+  assert.equal(ctx.playList.sequential, true);
 });
 
 test('upper and lower case of the folder name do not matter', () => {
@@ -85,4 +89,15 @@ test('upper and lower case of the folder name do not matter', () => {
   fs.writeFileSync(path.join(folder, 'a.mp4'), '');
   run(root, 'usb_tick');
   assert.deepEqual(list(root), { base: folder, videos: ['a.mp4'] });
+});
+
+test('the picture size is read from the JPEG and PNG header', () => {
+  const web = fs.readFileSync(path.join(assets, 'web-screensaver.html'), 'utf8');
+  const ctx = vm.createContext({});
+  vm.runInContext(web.slice(web.indexOf('function imagePixels'), web.indexOf('// done(true)')), ctx);
+  const jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0, 0xFF, 0xC0, 0, 17, 8, 0x0B, 0xD0, 0x0F, 0xC0, 3, 0, 0];
+  assert.equal(ctx.imagePixels(jpeg), 4032 * 3024);
+  const png = [0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0x1F, 0x40, 0, 0, 0x17, 0x70];
+  assert.equal(ctx.imagePixels(png), 8000 * 6000);
+  assert.equal(ctx.imagePixels([1, 2, 3]), 0);
 });

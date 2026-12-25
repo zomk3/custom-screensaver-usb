@@ -357,21 +357,40 @@ WebOSWindow {
     }
     // Pictures from a USB stick take the video's place for settings.imageSeconds
     property bool showingImage : false
+    property int sequenceIndex : -1     // USB order "name": the file shown last
+    // RAM is scarce on TVs: two pictures only for the crossfade, the old one is emptied right after
+    // it, nothing is cached and they are decoded at screen size
+    property var frontPhoto : photoA     // shows the picture
+    property var nextPhoto : null        // loading
     Image {
-        id : photo
+        id : photoA
         anchors.fill : parent
         fillMode : Image.PreserveAspectFit
         asynchronous : true
+        cache : false
         sourceSize.width : 1920
         sourceSize.height : 1080
         opacity : 0
         Behavior on opacity { NumberAnimation { duration : 3000 } }
-        onStatusChanged : {
-            if (status === Image.Ready && window.showingImage)
-                window.imageShown()
-            else if (status === Image.Error && window.showingImage)
-                imageTimer.restart()
-        }
+        onStatusChanged : window.photoStatus(photoA)
+    }
+    Image {
+        id : photoB
+        anchors.fill : parent
+        fillMode : Image.PreserveAspectFit
+        asynchronous : true
+        cache : false
+        sourceSize.width : 1920
+        sourceSize.height : 1080
+        opacity : 0
+        Behavior on opacity { NumberAnimation { duration : 3000 } }
+        onStatusChanged : window.photoStatus(photoB)
+    }
+    NumberAnimation {
+        id : kenBurns
+        property : "scale"
+        from : 1
+        to : 1.12
     }
     Timer {
         id : imageTimer
@@ -379,42 +398,79 @@ WebOSWindow {
         onTriggered : playRandomVideo()
     }
     Timer {
-        id : imageFade
-        onTriggered : {
-            photo.opacity = 0
-            fadeOutOsd.running = true
-        }
+        id : osdEnd
+        onTriggered : fadeOutOsd.running = true
+    }
+    Timer {
+        id : photoRelease
+        interval : 3000
+        onTriggered : (frontPhoto === photoA ? photoB : photoA).source = ""
+    }
+    function photoStatus(image) {
+        if (!showingImage || image !== nextPhoto)
+            return
+        if (image.status === Image.Ready)
+            imageShown(image)
+        else if (image.status === Image.Error)
+            imageTimer.restart()
+    }
+    function stopImageTimers() {
+        imageTimer.stop()
+        imageTimer.interval = 1000
+        osdEnd.stop()
     }
     function hideImage() {
         showingImage = false
-        imageTimer.stop()
-        imageTimer.interval = 1000
-        imageFade.stop()
-        photo.opacity = 0
+        nextPhoto = null
+        stopImageTimers()
+        photoRelease.stop()
+        kenBurns.stop()
+        photoA.opacity = 0
+        photoB.opacity = 0
+        photoA.source = ""
+        photoB.source = ""
     }
     function showImage(url) {
+        stopImageTimers()
         showingImage = true
         // releases the video decoder
         videoOutput.stop()
         videoOutput.source = ""
         notificationsService.set('enable')
-        // the same picture again (the only one): its status doesn't change
-        if (String(photo.source) === url && photo.status === Image.Ready)
-            imageShown()
-        else
-            photo.source = url
+        // the same picture again (the only one): nothing to load
+        if (String(frontPhoto.source) === url && frontPhoto.status === Image.Ready) {
+            imageShown(frontPhoto)
+            return
+        }
+        nextPhoto = frontPhoto.status === Image.Ready ? (frontPhoto === photoA ? photoB : photoA) : frontPhoto
+        nextPhoto.source = url
     }
-    function imageShown() {
+    function imageShown(image) {
         var seconds = Math.max(5, Number(settings.imageSeconds) || 30)
         playList.assets[randomIndex].viewed = true
-        photo.opacity = 1
+        nextPhoto = null
+        if (image !== frontPhoto) {
+            frontPhoto.opacity = 0
+            frontPhoto = image
+            photoRelease.restart()
+        }
+        kenBurns.stop()
+        image.scale = 1
+        if (settings.kenBurns) {
+            var origins = [Item.Center, Item.TopLeft, Item.TopRight, Item.BottomLeft, Item.BottomRight]
+            image.transformOrigin = origins[Math.floor(Math.random() * origins.length)]
+            kenBurns.target = image
+            kenBurns.duration = seconds * 1000
+            kenBurns.start()
+        }
+        image.opacity = 1
         updateOsdAlpha()
         fadeOutOsd.running = false
         fadeInOsd.restart()
         osdWantedVisible = true
         protOnPlaying()
-        imageFade.interval = (seconds - 3) * 1000
-        imageFade.restart()
+        osdEnd.interval = (seconds - 3) * 1000
+        osdEnd.restart()
         imageTimer.interval = seconds * 1000
         imageTimer.restart()
     }
@@ -708,7 +764,7 @@ WebOSWindow {
                                          "/" + encodeURIComponent(file)
             assets.push(asset)
         })
-        playList = {assets: assets}
+        playList = {assets: assets, sequential: settings.usbOrder === "name"}
     }
     function allowedIndices() {
         // playlist = all videos except those disabled in settings (empty selection = all);
@@ -773,11 +829,16 @@ WebOSWindow {
         // no video at all has the chosen source
         if (allowed.length === 0)
             return
-        randomIndex = allowed[Math.floor(Math.random() * allowed.length)]
-        hideImage()
+        if (playList.sequential) {
+            sequenceIndex = (sequenceIndex + 1) % playList.assets.length
+            playList.assets[sequenceIndex].viewed = false
+            randomIndex = sequenceIndex
+        } else
+            randomIndex = allowed[Math.floor(Math.random() * allowed.length)]
         if (!playList.assets[randomIndex].viewed && playList.assets[randomIndex].image) {
             showImage(playList.assets[randomIndex][settings.sourceType])
         } else if (!playList.assets[randomIndex].viewed) {
+            hideImage()
             if (playList.assets[randomIndex][settings.sourceType]) {
                 sourceAlt = ""
                 videoOutput.source = playList.assets[randomIndex][settings.sourceType]

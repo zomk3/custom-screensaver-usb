@@ -22,9 +22,9 @@
           opacity: 0; transition: opacity 3s ease; }
   video.on { opacity: 1; }
   /* pictures from a USB stick: shown whole, not cropped */
-  #photo { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain;
-           image-orientation: from-image; opacity: 0; }
-  #photo.on { opacity: 1; transition: opacity 3s ease; }
+  .photo { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain;
+           image-orientation: from-image; opacity: 0; transition: opacity 3s ease; }
+  .photo.on { opacity: 1; }
   video.fading { opacity: 0; transition-duration: 5s; }
   /* The OSD box (65 px margins). Its four lines are placed by layoutOSD() from settings.osd,
      with the same numbers as the preview in the app's Display panel */
@@ -62,7 +62,8 @@
 </head>
 <body>
 <video id="video" muted autoplay></video>
-<img id="photo" alt="">
+<img id="photo" class="photo" alt="">
+<img id="photo2" class="photo" alt="">
 <div id="osd">
   <div id="name" class="ln"></div>
   <div id="poi" class="ln"></div>
@@ -441,7 +442,7 @@ function useUsbVideos(usb) {
         asset[settings.sourceType] = "usb/" + encodeURIComponent(file);
         asset.image = /\.(jpe?g|png)$/i.test(file);
         return asset;
-    }) };
+    }), sequential: settings.usbOrder === "name" };
 }
 
 // Same fallbacks as screensaver-main.qml
@@ -592,48 +593,123 @@ function candidatesFor(night, again) {
     return candidates;
 }
 
-// Pictures from the USB stick take the video's place for settings.imageSeconds
+// Pictures from the USB stick take the video's place for settings.imageSeconds. RAM is scarce on
+// TVs: two <img> only for the crossfade, the old one is emptied right after it, and pictures that
+// would not fit (more than about 4K, Chromium decodes them at full size) are skipped
+var MAX_PIXELS = 4096 * 3072;
 var showingImage = false;
 var imageTimers = [];
-function hideImage() {
-    var photo = document.getElementById("photo");
+var frontPhoto = null;   // the <img> showing a picture
+function clearImageTimers() {
     imageTimers.forEach(clearTimeout);
     imageTimers = [];
-    showingImage = false;
+}
+function releasePhoto(photo) {
     photo.onload = photo.onerror = null;
     photo.classList.remove("on");
+    photo.style.transition = photo.style.webkitTransition = "";
+    photo.removeAttribute("src");
 }
+function hideImage() {
+    clearImageTimers();
+    showingImage = false;
+    frontPhoto = null;
+    releasePhoto(document.getElementById("photo"));
+    releasePhoto(document.getElementById("photo2"));
+}
+// Width x height from a JPEG or PNG header, 0 if unknown
+function imagePixels(b) {
+    var i = 2, m;
+    function two(at) { return b[at] * 256 + b[at + 1]; }
+    if (b[0] === 0x89 && b[1] === 0x50) return (two(16) * 65536 + two(18)) * (two(20) * 65536 + two(22));
+    if (b[0] !== 0xFF || b[1] !== 0xD8) return 0;
+    while (i + 9 < b.length && b[i] === 0xFF) {
+        m = b[i + 1];
+        if (m === 0xFF) { i++; continue; }
+        if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return two(i + 5) * two(i + 7);
+        i += 2 + two(i + 2);
+    }
+    return 0;
+}
+// done(true) if the picture is too large to be decoded; an unreadable header counts as fine
+function checkSize(url, done) {
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url);
+    xhr.responseType = "arraybuffer";
+    xhr.onload = function () {
+        done(!!xhr.response && imagePixels(new Uint8Array(xhr.response)) > MAX_PIXELS);
+    };
+    xhr.onerror = function () { done(false); };
+    xhr.send();
+}
+
+// Ken Burns: a slow zoom towards one of a few points while the picture is shown
+function kenBurns(photo, seconds) {
+    var style = photo.style, origins = ["50% 50%", "20% 30%", "80% 30%", "30% 70%", "70% 70%"];
+    style.transition = style.webkitTransition = "none";
+    style.transform = style.webkitTransform = "scale(1)";
+    if (!settings.kenBurns) {
+        style.transition = style.webkitTransition = "";
+        return;
+    }
+    style.transformOrigin = style.webkitTransformOrigin = origins[Math.floor(Math.random() * origins.length)];
+    void photo.offsetWidth;   // the start position applies before the transition is set
+    style.webkitTransition = "opacity 3s ease, -webkit-transform " + seconds + "s linear";
+    style.transition = "opacity 3s ease, transform " + seconds + "s linear";
+    style.transform = style.webkitTransform = "scale(1.12)";
+}
+
 function showImage(asset, url, attempt) {
-    var photo = document.getElementById("photo"), seconds = Math.max(5, Number(settings.imageSeconds) || 30);
+    var old = frontPhoto, seconds = Math.max(5, Number(settings.imageSeconds) || 30);
+    var photo = document.getElementById(old && old.id === "photo" ? "photo2" : "photo");
+    clearImageTimers();
     showingImage = true;
     sourceKey = "image";
     // releases the video decoder
     video.removeAttribute("src");
     video.load();
     setNotifications(true);
+    function stale() { return closing || clockMode || attempt !== playbackAttempt; }
+    function skip() {
+        imageTimers.push(setTimeout(function () { playRandomVideo(true); }, 1000));
+    }
     function shown() {
-        if (closing || clockMode || attempt !== playbackAttempt) return;
+        if (stale()) return;
         asset.viewed = true;
+        if (old && old !== photo) {
+            old.classList.remove("on");
+            imageTimers.push(setTimeout(function () { releasePhoto(old); }, 3000));
+        }
+        frontPhoto = photo;
+        kenBurns(photo, seconds);
         photo.classList.add("on");
         osd.style.opacity = osdOpacityNow();
         protOnPlaying();
         imageTimers.push(setTimeout(function () {
-            photo.classList.remove("on");
             osd.classList.add("fading");
             osd.style.opacity = 0;
         }, (seconds - 3) * 1000));
         imageTimers.push(setTimeout(playRandomVideo, seconds * 1000));
     }
-    // the same picture again (the only one): no second load event
-    if (photo.getAttribute("src") === url) {
+    // the same picture again (the only one): nothing to load
+    if (old && old.getAttribute("src") === url) {
+        photo = old;
         imageTimers.push(setTimeout(shown, 100));
         return;
     }
-    photo.onload = shown;
-    photo.onerror = function () {
-        if (attempt === playbackAttempt) imageTimers.push(setTimeout(function () { playRandomVideo(true); }, 1000));
-    };
-    photo.src = url;
+    releasePhoto(photo);
+    checkSize(url, function (tooLarge) {
+        if (stale()) return;
+        if (tooLarge) {
+            console.error("Picture too large, skipped: " + url);
+            delete asset[settings.sourceType];   // not picked again
+            skip();
+            return;
+        }
+        photo.onload = shown;
+        photo.onerror = function () { if (!stale()) skip(); };
+        photo.src = url;
+    });
 }
 
 // afterError: true when the video before failed to play
@@ -671,11 +747,15 @@ function playRandomVideo(afterError) {
         startClock();
         return;
     }
-    randomIndex = candidates[Math.floor(Math.random() * candidates.length)];
+    if (playList.sequential) {
+        // the next file that can be shown
+        do { randomIndex = (randomIndex + 1) % assets.length; } while (!pickSource(assets[randomIndex]));
+    } else {
+        randomIndex = candidates[Math.floor(Math.random() * candidates.length)];
+    }
     var attempt = ++playbackAttempt;
     playbackErrorHandled = false;
     stalledSeconds = 0;
-    hideImage();
     video.classList.remove("on", "fading");
     osd.classList.remove("fading");
     osd.style.opacity = 0;
@@ -685,6 +765,7 @@ function playRandomVideo(afterError) {
         showImage(assets[randomIndex], pickSource(assets[randomIndex]), attempt);
         return;
     }
+    hideImage();
     setNotifications(false);
     video.src = fixUrl(pickSource(assets[randomIndex]));
     var started;

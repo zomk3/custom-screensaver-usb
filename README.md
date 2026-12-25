@@ -62,11 +62,14 @@ random order, with the file name as the title. Without the stick it plays the no
 * Picture types: `.jpg`, `.jpeg`, `.png` (no HEIC). Each is shown whole for 30 seconds; change that
   with `"imageSeconds"` in the same settings file as below (at least 5). Older TVs ignore the
   rotation stored in photos.
+* TVs have little free RAM: JPEG and PNG pictures over 4096 x 3072 pixels are skipped by the web
+  screensaver. Scale them to 3840 x 2160 or smaller first.
 * Subfolders, hidden files and names containing `"` or `\` are skipped.
-* For another folder name, set `"usbFolder": "my-folder"` in
+* The app ("Foto-Screensaver" in the launcher) opens on a page for folder name, seconds per
+  picture, order, clock, dimming and Ken Burns (German only). By hand: for another folder name, set `"usbFolder": "my-folder"` in
   `/var/lib/webosbrew/custom-screensaver-aerial/settings.json` (the file exists once a setting was
   saved in the app) and press Apply. `""` switches
-  USB playback off. There is no setting for it in the app.
+  USB playback off.
 * Press Apply once after installing this version.
 
 ## Requirements
